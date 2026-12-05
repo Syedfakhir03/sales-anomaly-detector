@@ -59,10 +59,19 @@ with tab_score:
     if results:
         score = pd.DataFrame(results).T.reset_index(names="detector")
         st.dataframe(score, hide_index=True, width="stretch")
-        st.altair_chart(alt.Chart(score.melt("detector", ["precision", "recall", "f1"])).mark_bar().encode(
-            x=alt.X("variable:N", title=None), y=alt.Y("value:Q", scale=alt.Scale(domain=[0, 1]), title=None),
-            color=alt.Color("variable:N", legend=None), column=alt.Column("detector:N", title=None),
-            tooltip=["detector", "variable", alt.Tooltip("value:Q", format=".2f")]), width="content")
+        long = score.melt("detector", ["precision", "recall", "f1"], var_name="metric")
+        long["metric"] = long["metric"].str.capitalize().replace({"F1": "F1"})
+        bars = alt.Chart(long).encode(
+            y=alt.Y("metric:N", title=None, sort=["Precision", "Recall", "F1"], axis=alt.Axis(labelFontSize=13)),
+            yOffset=alt.YOffset("detector:N", sort=list(METHODS)),
+            x=alt.X("value:Q", scale=alt.Scale(domain=[0, 1.08], nice=False), title=None,
+                    axis=alt.Axis(values=[0, 0.25, 0.5, 0.75, 1], format=".2f")),
+            color=alt.Color("detector:N", sort=list(METHODS), title=None, scale=alt.Scale(range=["#5b6b8c", "#ff6b35", "#4cc9f0"]),
+                            legend=alt.Legend(orient="top", direction="horizontal", labelLimit=300, labelFontSize=12)),
+            tooltip=["detector:N", "metric:N", alt.Tooltip("value:Q", format=".2f")])
+        chart = bars.mark_bar(height=14, cornerRadiusEnd=3) + bars.mark_text(align="left", dx=4, fontSize=12).encode(
+            text=alt.Text("value:Q", format=".2f"), color=alt.value("#f5f6fa"))
+        st.altair_chart(chart.properties(height=300), width="stretch")
     else:
         st.info("Real data has no incident labels, so there is no scorecard. Review the alerts like an analyst would.")
 with tab_week:
