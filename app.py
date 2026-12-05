@@ -42,4 +42,4 @@ if len(flagged):
     day = st.selectbox("Write an alert for", flagged["date"].dt.date)
     i = df.index[df["date"].dt.date == day][0]
     expected = df["revenue"].iloc[max(0, i - 28):i].median()  # simple reference: median of the last 4 weeks
-    st.info(write_alert(day, df.at[i, "revenue"], expected, method, currency))
+    st.info(f"**{name}**\n\n" + write_alert(day, df.at[i, "revenue"], expected, method, currency))
