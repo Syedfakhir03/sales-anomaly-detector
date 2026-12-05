@@ -11,4 +11,4 @@ def write_alert(date, revenue, expected, method, currency="RM"):
     from google import genai
     prompt = (facts + "\nWrite a 3-sentence Slack alert for an e-commerce data team: what happened, the 2-3 most likely "
               "causes to check first for a drop or spike of this size, and who to contact. Don't invent extra numbers.")
-    return genai.Client().models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"), contents=prompt).text
+    return genai.Client().models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"), contents=prompt).text
