@@ -1,5 +1,5 @@
 import os
-import matplotlib.pyplot as plt
+import altair as alt
 import pandas as pd
 import streamlit as st
 from alert import write_alert
@@ -7,39 +7,66 @@ from detect import DATASETS, KNOWN_EVENTS, METHODS, load, run_all
 
 st.set_page_config(page_title="Sales Anomaly Detector", page_icon="🚨", layout="wide")
 st.title("🚨 Daily Sales Anomaly Detector")
+st.caption("Catch outages, bot orders and data glitches early, without alerting on planned sale days like 11.11 and 12.12.")
 
-name = st.radio("Dataset", list(DATASETS), horizontal=True)
+with st.sidebar:
+    st.header("⚙️ Settings")
+    name = st.radio("Dataset", list(DATASETS))
+    method = st.radio("Detector", list(METHODS), index=1)
+    st.caption("Tip: drag on the chart to zoom, scroll to zoom in and out, hover a point for details.")
+
 if not os.path.exists(DATASETS[name][0]):
     st.warning("Real data not downloaded yet. Run `python data/fetch_uci_online_retail.py` once, then reload.")
     st.stop()
 df, currency, period = load(name)
 df["event"] = df["event"].fillna("") if "event" in df else ""
 results, flags = st.cache_data(run_all)(df, period)
-
-if results:
-    st.subheader("Scorecard (against 8 labelled problems)")
-    st.dataframe(pd.DataFrame(results).T, width="stretch")
-else:
-    st.caption("Real data has no labels, so there is no scorecard: review the alerts below like an analyst would.")
-
-method = st.radio("Show alerts from", list(METHODS), index=1, horizontal=True)
+df["status"] = "Normal"
+df.loc[df["date"].dt.strftime("%Y-%m-%d").isin(KNOWN_EVENTS), "status"] = "Planned promo (ignored)"
+df.loc[flags[method], "status"] = "Alert"
 flagged = df[flags[method]]
 
-fig, ax = plt.subplots(figsize=(12, 4))
-ax.plot(df["date"], df["revenue"], lw=0.8, color="#888", label="Daily revenue")
-ax.scatter(flagged["date"], flagged["revenue"], color="red", zorder=3, label="Alert")
-promos = df[df["date"].dt.strftime("%Y-%m-%d").isin(KNOWN_EVENTS)]
-if len(promos):
-    ax.scatter(promos["date"], promos["revenue"], color="green", marker="^", zorder=3, label="Planned promo (ignored)")
-ax.set_ylabel(f"Revenue ({currency})"); ax.legend(); st.pyplot(fig)
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Days analysed", f"{len(df):,}")
+c2.metric("Alerts raised", len(flagged), f"{len(flagged) / len(df):.1%} of days", delta_color="off")
+c3.metric("Total revenue", f"{currency} {df['revenue'].sum() / 1e6:,.1f}M")
+if results:
+    c4.metric("Precision / Recall", f"{results[method]['precision']:.2f} / {results[method]['recall']:.2f}")
+else:
+    c4.metric("Labels", "None (real data)")
 
-st.subheader(f"{len(flagged)} alerts")
-cols = ["date", "revenue"] + (["event"] if results else [])
-st.dataframe(flagged.assign(date=flagged["date"].dt.date)[cols]
-             .rename(columns={"event": "true cause (hidden from the model)"}), hide_index=True)
+colors = alt.Scale(domain=["Normal", "Alert", "Planned promo (ignored)"], range=["#4c78a8", "#ff4b4b", "#2ecc71"])
+base = alt.Chart(df).encode(x=alt.X("date:T", title=None))
+line = base.mark_line(color="#8892b0", strokeWidth=1).encode(y=alt.Y("revenue:Q", title=f"Revenue ({currency})"))
+points = base.transform_filter(alt.datum.status != "Normal").mark_point(filled=True, size=90).encode(
+    y="revenue:Q", color=alt.Color("status:N", scale=colors, title=None, legend=alt.Legend(orient="top")),
+    shape=alt.Shape("status:N", scale=alt.Scale(domain=["Alert", "Planned promo (ignored)"], range=["circle", "triangle-up"]), legend=None),
+    tooltip=[alt.Tooltip("date:T"), alt.Tooltip("revenue:Q", format=",.0f"), "status:N"] + (["event:N"] if results else []))
+st.altair_chart((line + points).properties(height=380).interactive(bind_y=False), width="stretch")
 
-if len(flagged):
-    day = st.selectbox("Write an alert for", flagged["date"].dt.date)
-    i = df.index[df["date"].dt.date == day][0]
-    expected = df["revenue"].iloc[max(0, i - 28):i].median()  # simple reference: median of the last 4 weeks
-    st.info(f"**{name}**\n\n" + write_alert(day, df.at[i, "revenue"], expected, method, currency))
+tab_alerts, tab_score, tab_week = st.tabs(["🔔 Alerts", "🏆 Scorecard", "📅 Weekly pattern"])
+with tab_alerts:
+    left, right = st.columns([1, 1])
+    cols = ["date", "revenue"] + (["event"] if results else [])
+    left.dataframe(flagged.assign(date=flagged["date"].dt.date)[cols]
+                   .rename(columns={"event": "true cause (hidden from the model)"}), hide_index=True, width="stretch")
+    if len(flagged):
+        day = right.selectbox("Write an alert for", flagged["date"].dt.date)
+        i = df.index[df["date"].dt.date == day][0]
+        expected = df["revenue"].iloc[max(0, i - 28):i].median()  # simple reference: median of the last 4 weeks
+        right.info(f"**{name}**\n\n" + write_alert(day, df.at[i, "revenue"], expected, method, currency))
+with tab_score:
+    if results:
+        score = pd.DataFrame(results).T.reset_index(names="detector")
+        st.dataframe(score, hide_index=True, width="stretch")
+        st.altair_chart(alt.Chart(score.melt("detector", ["precision", "recall", "f1"])).mark_bar().encode(
+            x=alt.X("variable:N", title=None), y=alt.Y("value:Q", scale=alt.Scale(domain=[0, 1]), title=None),
+            color=alt.Color("variable:N", legend=None), column=alt.Column("detector:N", title=None),
+            tooltip=["detector", "variable", alt.Tooltip("value:Q", format=".2f")]), width="content")
+    else:
+        st.info("Real data has no incident labels, so there is no scorecard. Review the alerts like an analyst would.")
+with tab_week:
+    st.caption("Why seasonality matters: revenue depends on the day of the week, which a naive detector ignores.")
+    st.altair_chart(alt.Chart(df.assign(day=df["date"].dt.day_name())).mark_boxplot(color="#ff6b35").encode(
+        x=alt.X("day:N", sort=["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], title=None),
+        y=alt.Y("revenue:Q", title=f"Revenue ({currency})")).properties(height=320), width="stretch")
