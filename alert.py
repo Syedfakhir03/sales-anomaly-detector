@@ -3,9 +3,9 @@ Uses Gemini when GEMINI_API_KEY is set, otherwise a fixed template."""
 import os
 
 
-def write_alert(date, revenue, expected, method):
+def write_alert(date, revenue, expected, method, currency="RM"):
     change = (revenue - expected) / expected
-    facts = f"On {date}, revenue was RM {revenue:,.0f}, about {change:+.0%} versus the expected RM {expected:,.0f} (flagged by {method})."
+    facts = f"On {date}, revenue was {currency} {revenue:,.0f}, about {change:+.0%} versus the expected {currency} {expected:,.0f} (flagged by {method})."
     if not os.getenv("GEMINI_API_KEY"):
         return facts + (" Check payment, checkout and data-pipeline logs." if change < 0 else " Check for duplicate loads, bots or pricing errors.")
     from google import genai
