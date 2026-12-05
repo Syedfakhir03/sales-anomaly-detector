@@ -1,0 +1,14 @@
+"""Writes a short alert for the on-call analyst about a flagged day.
+Uses Gemini when GEMINI_API_KEY is set, otherwise a fixed template."""
+import os
+
+
+def write_alert(date, revenue, expected, method):
+    change = (revenue - expected) / expected
+    facts = f"On {date}, revenue was RM {revenue:,.0f}, about {change:+.0%} versus the expected RM {expected:,.0f} (flagged by {method})."
+    if not os.getenv("GEMINI_API_KEY"):
+        return facts + (" Check payment, checkout and data-pipeline logs." if change < 0 else " Check for duplicate loads, bots or pricing errors.")
+    from google import genai
+    prompt = (facts + "\nWrite a 3-sentence Slack alert for an e-commerce data team: what happened, the 2-3 most likely "
+              "causes to check first for a drop or spike of this size, and who to contact. Don't invent extra numbers.")
+    return genai.Client().models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"), contents=prompt).text

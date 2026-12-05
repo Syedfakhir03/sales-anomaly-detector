@@ -1,0 +1,26 @@
+{
+  "Rolling z-score (median/MAD)": {
+    "caught": 6,
+    "missed": 2,
+    "false_alarms": 37,
+    "precision": 0.14,
+    "recall": 0.75,
+    "f1": 0.24
+  },
+  "Seasonal ARIMA interval": {
+    "caught": 6,
+    "missed": 2,
+    "false_alarms": 0,
+    "precision": 1.0,
+    "recall": 0.75,
+    "f1": 0.86
+  },
+  "Isolation Forest": {
+    "caught": 6,
+    "missed": 2,
+    "false_alarms": 1,
+    "precision": 0.86,
+    "recall": 0.75,
+    "f1": 0.8
+  }
+}
