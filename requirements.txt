@@ -4,5 +4,5 @@ numpy>=1.26
 scikit-learn>=1.4
 statsmodels>=0.14
 matplotlib>=3.8
-google-genai>=1.0
+google-genai>=2.18.1
 openpyxl>=3.1
